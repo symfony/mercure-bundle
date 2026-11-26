@@ -335,6 +335,11 @@ final class MercureExtension extends Extension
         // Baked into the factory itself, not just the token provider, so Authorization and the Twig
         // mercure() function, which call HubInterface::getFactory() directly, get these claims too.
         $defaultClaims = $jwt['claims'] ?? [];
+        if (ProtocolVersion::V1 === $protocolVersion && !isset($jwt['factory']) && isset($defaultClaims['iss'])) {
+            // the app issues its own tokens, so it is also their client; RFC 9068 wants "sub" to name the client when no resource owner is involved
+            $defaultClaims += ['client_id' => $defaultClaims['iss']];
+            $defaultClaims += ['sub' => $defaultClaims['client_id']];
+        }
         if (ProtocolVersion::V1 === $protocolVersion && null !== ($aud = $hub['public_url'] ?? $hub['url'] ?? null)) {
             $defaultClaims += ['aud' => $aud];
         }
@@ -363,14 +368,10 @@ final class MercureExtension extends Extension
      */
     private function registerTokenFactory(ContainerBuilder $container, string $name, string $factoryId, array $jwt, ProtocolVersion $protocolVersion, string $configPath): string
     {
-        // Fail at compile time rather than on the first minted token: RFC 9068 access tokens
-        // require these claims, and LcobucciFactory's runtime exception can't point at the
-        // bundle option to set. "aud" is exempt, it defaults to the hub's own URL.
-        if (ProtocolVersion::V1 === $protocolVersion) {
-            $missing = array_filter(['iss', 'sub', 'client_id'], static fn (string $claim): bool => empty($jwt['claims'][$claim]));
-            if ([] !== $missing) {
-                throw new InvalidConfigurationException(\sprintf('The "mercure.hubs.%1$s.%2$s.claims" option must define the "%3$s" claim(s): they are required by RFC 9068 access tokens when "protocol_version" is "1.0" and "%2$s.secret" or "%2$s.jwks_uri" is used.', $name, $configPath, implode('", "', $missing)));
-            }
+        // Fail at compile time rather than on the first minted token: LcobucciFactory's runtime
+        // exception can't point at the bundle option to set. The other RFC 9068 claims have defaults.
+        if (ProtocolVersion::V1 === $protocolVersion && empty($jwt['claims']['iss'])) {
+            throw new InvalidConfigurationException(\sprintf('The "mercure.hubs.%1$s.%2$s.claims" option must define the "iss" claim: it is required by RFC 9068 access tokens when "protocol_version" is "1.0" and "%2$s.secret" or "%2$s.jwks_uri" is used.', $name, $configPath));
         }
 
         if (!isset($jwt['jwks_uri'])) {

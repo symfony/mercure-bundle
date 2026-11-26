@@ -525,7 +525,30 @@ final class MercureExtensionTest extends TestCase
         $this->assertSame(ProtocolVersion::V1, $definition->getArgument(4));
     }
 
-    public function testV1HubWithSecretButWithoutRequiredClaimsFailsAtCompileTime()
+    public function testV1HubWithSecretButWithoutIssuerFailsAtCompileTime()
+    {
+        $config = [
+            'mercure' => [
+                'hubs' => [
+                    'default' => [
+                        'url' => 'https://demo.mercure.rocks/hub',
+                        'jwt' => [
+                            'secret' => '!ChangeMe!',
+                            'claims' => ['sub' => 'app', 'client_id' => 'app'],
+                        ],
+                        'protocol_version' => '1.0',
+                    ],
+                ],
+            ],
+        ];
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('The "mercure.hubs.default.jwt.claims" option must define the "iss" claim');
+
+        (new MercureExtension())->load($config, new ContainerBuilder(new ParameterBag(['kernel.debug' => false])));
+    }
+
+    public function testV1HubDefaultsClientIdAndSubjectToTheIssuer()
     {
         $config = [
             'mercure' => [
@@ -536,16 +559,91 @@ final class MercureExtensionTest extends TestCase
                             'secret' => '!ChangeMe!',
                             'claims' => ['iss' => 'https://example.com'],
                         ],
-                        'protocol_version' => '1.0',
                     ],
                 ],
             ],
         ];
 
-        $this->expectException(InvalidConfigurationException::class);
-        $this->expectExceptionMessage('The "mercure.hubs.default.jwt.claims" option must define the "sub", "client_id" claim(s)');
+        $container = new ContainerBuilder(new ParameterBag(['kernel.debug' => false]));
+        (new MercureExtension())->load($config, $container);
 
-        (new MercureExtension())->load($config, new ContainerBuilder(new ParameterBag(['kernel.debug' => false])));
+        $this->assertSame(
+            ['iss' => 'https://example.com', 'client_id' => 'https://example.com', 'sub' => 'https://example.com', 'aud' => 'https://demo.mercure.rocks/hub'],
+            $container->getDefinition('mercure.hub.default.jwt.factory.default_claims')->getArgument(1)
+        );
+    }
+
+    public function testV1HubDefaultsSubjectToTheClientId()
+    {
+        $config = [
+            'mercure' => [
+                'hubs' => [
+                    'default' => [
+                        'url' => 'https://demo.mercure.rocks/hub',
+                        'jwt' => [
+                            'secret' => '!ChangeMe!',
+                            'claims' => ['iss' => 'https://example.com', 'client_id' => 'app'],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $container = new ContainerBuilder(new ParameterBag(['kernel.debug' => false]));
+        (new MercureExtension())->load($config, $container);
+
+        $claims = $container->getDefinition('mercure.hub.default.jwt.factory.default_claims')->getArgument(1);
+        $this->assertSame('app', $claims['client_id']);
+        $this->assertSame('app', $claims['sub']);
+    }
+
+    public function testV1HubKeepsExplicitClientIdAndSubject()
+    {
+        $config = [
+            'mercure' => [
+                'hubs' => [
+                    'default' => [
+                        'url' => 'https://demo.mercure.rocks/hub',
+                        'jwt' => [
+                            'secret' => '!ChangeMe!',
+                            'claims' => ['iss' => 'https://example.com', 'sub' => 'user-42', 'client_id' => 'app'],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $container = new ContainerBuilder(new ParameterBag(['kernel.debug' => false]));
+        (new MercureExtension())->load($config, $container);
+
+        $claims = $container->getDefinition('mercure.hub.default.jwt.factory.default_claims')->getArgument(1);
+        $this->assertSame('app', $claims['client_id']);
+        $this->assertSame('user-42', $claims['sub']);
+    }
+
+    public function testV1HubWithCustomFactoryGetsNoDefaultClientIdOrSubject()
+    {
+        $config = [
+            'mercure' => [
+                'hubs' => [
+                    'default' => [
+                        'url' => 'https://demo.mercure.rocks/hub',
+                        'jwt' => [
+                            'factory' => 'app.token_factory',
+                            'claims' => ['iss' => 'https://example.com'],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $container = new ContainerBuilder(new ParameterBag(['kernel.debug' => false]));
+        (new MercureExtension())->load($config, $container);
+
+        $this->assertSame(
+            ['iss' => 'https://example.com', 'aud' => 'https://demo.mercure.rocks/hub'],
+            $container->getDefinition('mercure.hub.default.jwt.factory.default_claims')->getArgument(1)
+        );
     }
 
     public function testLegacyHubWithoutClaimsIsNotWrappedInDefaultClaims()

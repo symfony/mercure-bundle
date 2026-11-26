@@ -1,6 +1,11 @@
 CHANGELOG
 =========
 
+0.8.0
+-----
+
+* Default the `client_id` claim of protocol 1.0 tokens built from `secret` or `jwks_uri` to `iss`, and `sub` to `client_id`: `jwt.claims` now only requires `iss`
+
 0.7.0
 -----
 

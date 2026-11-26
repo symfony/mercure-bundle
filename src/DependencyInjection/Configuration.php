@@ -177,7 +177,7 @@ final class Configuration implements ConfigurationInterface
                 ->arrayNode('claims')
                     ->useAttributeAsKey('name')
                     ->variablePrototype()->end()
-                    ->info('Additional claims for the JWT built when using "secret" or "jwks_uri", e.g. "iss"/"sub"/"client_id", required by RFC 9068 access tokens under "protocol_version: 1.0". "aud" defaults to this hub\'s "public_url" (or "url"), plus "url" for the publisher token, which is sent there: a 1.0 hub derives its expected audience from each request unless it pins its "resource_identifier".')
+                    ->info('Additional claims for the JWT built when using "secret" or "jwks_uri", e.g. "iss", required by RFC 9068 access tokens under "protocol_version: 1.0". "client_id" defaults to "iss" and "sub" to "client_id". "aud" defaults to this hub\'s "public_url" (or "url"), plus "url" for the publisher token, which is sent there: a 1.0 hub derives its expected audience from each request unless it pins its "resource_identifier".')
                 ->end()
             ->end();
 
